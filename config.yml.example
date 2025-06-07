@@ -1,0 +1,14 @@
+mqtt:
+  host: 192.168.0.119
+  port: 1883
+  user: cbergeron
+  pass: somepassword
+  topics:
+    - ["solar_assistant/total/battery_state_of_charge/state", 0]
+    - ["solar_assistant/inverter_1/pv_power/state", 0]
+  heartbeat_topic: solar_assistant/monitor/heartbeat
+
+thresholds:
+  soc: 90
+  pv_power: 1000
+  cooldown: 300  # seconds
