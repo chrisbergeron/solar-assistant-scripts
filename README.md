@@ -20,6 +20,15 @@ source cb/bin/activate
 pip3 install -r requirements.txt
 ```
 
+Create a file named `.env`:
+
+```plaintext
+MQTT_HOST = "192.168.123.22"
+MQTT_PORT = 1883
+MQTT_USER = "cbergeron"
+MQTT_PASS = "somepass"
+```
+
 ## Usage
 
 ### sa_event.py
