@@ -2,6 +2,16 @@
 
 Tags: solar, eg4, flexboss, 6000xp, gridboss
 
+## About
+
+I have a smart energy system that powers my home.  It combines Solar, Batteries, Gas Generator and Grid to provide practical and affordable electricity.  Occassionally, I have excess power and I created some scripts that help use that energy effectively.  Some examples:
+
+When the batteries are at 95% state of charge AND solar production is greater than 3,500 Watts (3.5kW), turn on the Tesla powerwall and charge the car (Tesla Model S).
+
+When the Tempest weather station forecasts a rainy or very cloudy day, prioritize charging the batteries.
+
+Turn on ceiling fans in the house when there is excess solar production.  My primary ceiling fan is RF based.  Instead of trying to determine the 433.24 signals, I used MITMproxy to determine how the APP controls them.
+
 ## Installation
 
 ```bash
