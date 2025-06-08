@@ -2,5 +2,5 @@
 solar-assistant-scripts.code-workspace
 .env
 cb/
-config.yml
+#config.yml
 .DS_Store
