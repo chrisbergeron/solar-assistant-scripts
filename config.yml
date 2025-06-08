@@ -12,15 +12,13 @@ mqtt:
 thresholds:
   soc: 90         # Percent state of charge
   pv_power: 1000  # 1 kW
-  cooldown: 600    # 10 minutes
+  cooldown: 60    # 60 seconds
   #trigger_mode: above_threshold  # or "below_threshold"
   trigger_mode: below_threshold
-  # trigger_command: notify -s http://192.168.0.123:8080/my-command
-  trigger_command: "/Users/cbergeron/bin/notify Solar TRIGGER Living RM fan on"
-  zip_code: 32901  # your ZIP
 
-  temperature:
-    mode: between
-    above: 72       # Don’t turn on fan unless temp is ≥ 72°F
-    below: 95       # Optional upper limit, can omit or raise to 999 if not needed
-    zip: 32934      # Your ZIP for weather API
+temperature:
+  above: 72       # Only trigger if temp is at least 72°F
+  below: 95       # Optional cap
+
+zip_code: 32934  # default fallback ZIP if temperature.zip is not set
+trigger_command: "/Users/cbergeron/bin/notify Solar TRIGGER Living RM fan on"
