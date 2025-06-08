@@ -1,0 +1,17 @@
+mqtt:
+  host: 192.168.0.191
+  port: 1883
+  user: cbergeron
+  #pass: somepass
+  topics:
+    - ["solar_assistant/total/battery_state_of_charge/state", 0]
+    - ["solar_assistant/inverter_1/pv_power/state", 0]
+  heartbeat_topic: solar_assistant/monitor/heartbeat
+
+# Note: Thresholds include EQUAL for evaluation.  So if soc is 90, and below_threshold is the trigger, it will trigger AT 90 AND BELOW.
+thresholds:
+  soc: 90
+  pv_power: 1000
+  cooldown: 300
+  #trigger_mode: above_threshold  # or "below_threshold"
+  trigger_mode: below_threshold
