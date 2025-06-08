@@ -17,10 +17,10 @@ load_dotenv()
 DEBUG = os.getenv("DEBUG", "false").lower() in ("1", "true", "yes")
 
 # Extract config values
-MQTT_HOST = config["mqtt"]["host"]
-MQTT_PORT = config["mqtt"]["port"]
-MQTT_USER = config["mqtt"]["user"]
-MQTT_PASS = config["mqtt"]["pass"]
+MQTT_HOST = config["mqtt"].get("host") or os.getenv("MQTT_HOST", "localhost")
+MQTT_PORT = config["mqtt"].get("port") or int(os.getenv("MQTT_PORT", "1883"))
+MQTT_USER = config["mqtt"].get("user") or os.getenv("MQTT_USER")
+MQTT_PASS = config["mqtt"].get("pass") or os.getenv("MQTT_PASS")
 MQTT_TOPICS = config["mqtt"]["topics"]
 MQTT_HEARTBEAT_TOPIC = config["mqtt"].get("heartbeat_topic", "solar_assistant/monitor/heartbeat")
 
@@ -31,8 +31,8 @@ COOLDOWN_SECONDS = config["thresholds"]["cooldown"]
 TRIGGER_MODE = config["thresholds"].get("trigger_mode", "above_threshold")
 
 # Runtime state
-soc = 0
-pv_power = 0
+soc = None
+pv_power = None
 
 last_trigger_time = 0  # Epoch timestamp of last automation trigger
 
@@ -57,6 +57,11 @@ def on_connect(client, userdata, flags, reasonCode, properties):
         print(f"MQTT connection failed with reason code {reasonCode}")
 
 def conditions_met():
+    if soc is None or pv_power is None:
+        if DEBUG:
+            print("[DEBUG] Waiting for initial data: soc or pv_power not yet set.")
+        return False
+
     if TRIGGER_MODE == "above_threshold":
         return soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD
     elif TRIGGER_MODE == "below_threshold":
@@ -72,6 +77,8 @@ def on_message(client, userdata, msg):
 
     if DEBUG:
         print(f"[DEBUG] MQTT → {topic}: {payload_str}")
+    if DEBUG and (soc is not None and pv_power is not None):
+        print(f"[DEBUG] All values ready — evaluating...")
 
     try:
         payload = float(payload_str)
@@ -85,7 +92,9 @@ def on_message(client, userdata, msg):
         pv_power = payload
 
     if DEBUG:
-        print(f"[DEBUG] SoC = {soc:.1f}, PV = {pv_power:.1f}, mode = {TRIGGER_MODE}")
+        soc_str = f"{soc:.1f}" if soc is not None else "⏳"
+        pv_str = f"{pv_power:.1f}" if pv_power is not None else "⏳"
+        print(f"[DEBUG] SoC = {soc_str}, PV = {pv_str}, mode = {TRIGGER_MODE}")
 
     if conditions_met():
         run_automation()
