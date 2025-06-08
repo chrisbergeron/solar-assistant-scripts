@@ -16,9 +16,11 @@ thresholds:
   #trigger_mode: above_threshold  # or "below_threshold"
   trigger_mode: below_threshold
   # trigger_command: notify -s http://192.168.0.123:8080/my-command
-  trigger_command: /Users/cbergeron/bin/notify "Solar TRIGGER Living RM fan on"
+  trigger_command: "/Users/cbergeron/bin/notify Solar TRIGGER Living RM fan on"
   zip_code: 32901  # your ZIP
 
   temperature:
-    above: 90    # trigger if outdoor temp > 90°F
-    below: 45    # trigger if outdoor temp < 45°F
+    mode: between
+    above: 72       # Don’t turn on fan unless temp is ≥ 72°F
+    below: 95       # Optional upper limit, can omit or raise to 999 if not needed
+    zip: 32934      # Your ZIP for weather API
