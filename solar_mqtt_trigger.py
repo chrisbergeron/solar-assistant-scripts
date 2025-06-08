@@ -35,7 +35,7 @@ MQTT_PASS            = config["mqtt"].get("pass") or os.getenv("MQTT_PASS")
 MQTT_TOPICS          = config["mqtt"]["topics"]
 MQTT_HEARTBEAT_TOPIC = config["mqtt"].get("heartbeat_topic", "solar_assistant/monitor/heartbeat")
 TRIGGER_COMMAND      = config.get("trigger_command")
-ZIP_CODE             = config.get("zip_code", "00000")
+ZIP_CODE             = config.get("zip_code", "32934")
 TEMP_THRESHOLDS      = config.get("temperature", {})
 TEMP_ABOVE           = TEMP_THRESHOLDS.get("above")
 TEMP_BELOW           = TEMP_THRESHOLDS.get("below")
@@ -83,36 +83,47 @@ def on_connect(client, userdata, flags, reasonCode, properties):
 
 # Get temperature
 # Will make this pull from Tempest and other sources as fallback.
-def get_outdoor_temperature(zip_code):
-    try:
-        # Open-Meteo is free and does not require an API key
-        # Uses lat/lon, so we use Zipcodebase to convert
-        geo = requests.get(f"https://geocoding-api.open-meteo.com/v1/search?postalcode={zip_code}&country=US").json()
-        coords = geo["results"][0]
-        lat, lon = coords["latitude"], coords["longitude"]
-
-        weather = requests.get(
-            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m"
-        ).json()
-
-        return weather["current"]["temperature_2m"]
-    except Exception as e:
-        print(f"Failed to fetch temperature: {e}")
-        return None
-
 def update_temperature():
     global current_temp, last_temp_check
     while True:
+        success = False
+
+        # 1️⃣ Primary: Open-Meteo (Celsius → Fahrenheit)
         try:
-            resp = requests.get(f"https://wttr.in/{ZIP_CODE}?format=%t")
-            if resp.status_code == 200:
-                raw = resp.text.strip().replace("°F", "").replace("+", "")
-                current_temp = float(raw)
-                last_temp_check = time.time()
-                if DEBUG:
-                    print(f"[DEBUG] Fetched current temp: {current_temp}°F")
+            geo = requests.get(
+                f"https://geocoding-api.open-meteo.com/v1/search?postalcode={ZIP_CODE}&country=US",
+                timeout=10
+            ).json()
+            coords = geo["results"][0]
+            lat, lon = coords["latitude"], coords["longitude"]
+
+            weather = requests.get(
+                f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m",
+                timeout=10
+            ).json()
+            celsius = weather["current"]["temperature_2m"]
+            current_temp = round((celsius * 9 / 5) + 32, 1)
+            last_temp_check = time.time()
+            if DEBUG:
+                print(f"[DEBUG] Temp from Open-Meteo: {celsius}°C ≈ {current_temp}°F")
+            success = True
         except Exception as e:
-            print(f"[WARN] Could not update temperature: {e}")
+            print(f"[WARN] Open-Meteo failed: {e}")
+
+        # 2️⃣ Fallback: wttr.in (already Fahrenheit)
+        if not success:
+            try:
+                print("zipcode: ",ZIP_CODE)
+                resp = requests.get(f"https://wttr.in/{ZIP_CODE}?format=%t&u", timeout=10)
+                if resp.status_code == 200:
+                    raw = resp.text.strip().replace("°F", "").replace("+", "").replace("°", "")
+                    current_temp = float(raw)
+                    last_temp_check = time.time()
+                    if DEBUG:
+                        print(f"[DEBUG] Temp from wttr.in: {current_temp}°F")
+            except Exception as e:
+                print(f"[ERROR] wttr.in fallback failed: {e}")
+
         time.sleep(TEMP_REFRESH_INTERVAL)
 
 # The actual automation logic
