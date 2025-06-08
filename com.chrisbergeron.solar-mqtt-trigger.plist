@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.chrisbergeron.solar-mqtt-trigger</string>
+
+    <key>ProgramArguments</key>
+    <array>
+      <string>/Volumes/RAID5/Documents/github/chrisbergeron/solar-assistant-scripts/cb/bin/python3</string>
+      <string>/Volumes/RAID5/Documents/github/chrisbergeron/solar-assistant-scripts/solar_mqtt_trigger.py</string>
+      <string>--config</string>
+      <string>/Volumes/RAID5/Documents/github/chrisbergeron/solar-assistant-scripts/config.yml</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Volumes/RAID5/Documents/github/chrisbergeron/solar-assistant-scripts</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>DEBUG</key>
+      <string>false</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/cbergeron/Library/Logs/solar_mqtt_trigger.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/cbergeron/Library/Logs/solar_mqtt_trigger.err</string>
+  </dict>
+</plist>
