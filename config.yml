@@ -10,8 +10,15 @@ mqtt:
 
 # Note: Thresholds include EQUAL for evaluation.  So if soc is 90, and below_threshold is the trigger, it will trigger AT 90 AND BELOW.
 thresholds:
-  soc: 90
-  pv_power: 1000
-  cooldown: 300
+  soc: 90         # Percent state of charge
+  pv_power: 1000  # 1 kW
+  cooldown: 600    # 10 minutes
   #trigger_mode: above_threshold  # or "below_threshold"
   trigger_mode: below_threshold
+  # trigger_command: notify -s http://192.168.0.123:8080/my-command
+  trigger_command: /Users/cbergeron/bin/notify "Solar TRIGGER Living RM fan on"
+  zip_code: 32901  # your ZIP
+
+  temperature:
+    above: 90    # trigger if outdoor temp > 90°F
+    below: 45    # trigger if outdoor temp < 45°F
