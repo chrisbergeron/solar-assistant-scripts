@@ -1,5 +1,6 @@
 .cdmsg
 solar-assistant-scripts.code-workspace
 .env
-config.yml
 cb/
+config.yml
+.DS_Store

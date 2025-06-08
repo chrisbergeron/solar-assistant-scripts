@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 import yaml
 
 # Load YAML config
-with open("config.yaml", "r") as f:
+with open("config.yml", "r") as f:
     config = yaml.safe_load(f)
 
 # Load .env values
@@ -24,17 +24,29 @@ MQTT_PASS = config["mqtt"]["pass"]
 MQTT_TOPICS = config["mqtt"]["topics"]
 MQTT_HEARTBEAT_TOPIC = config["mqtt"].get("heartbeat_topic", "solar_assistant/monitor/heartbeat")
 
+# Trigger thresholds
 SOC_THRESHOLD = config["thresholds"]["soc"]
 PV_POWER_THRESHOLD = config["thresholds"]["pv_power"]
 COOLDOWN_SECONDS = config["thresholds"]["cooldown"]
+TRIGGER_MODE = config["thresholds"].get("trigger_mode", "above_threshold")
 
 # Runtime state
 soc = 0
 pv_power = 0
 
+last_trigger_time = 0  # Epoch timestamp of last automation trigger
+
 def run_automation():
-    print("Conditions met: triggering automation...")
-    subprocess.run(["curl", "-s", "http://192.168.0.123:8080/my-command"], check=False)
+    global last_trigger_time
+    now = time.time()
+    if now - last_trigger_time < COOLDOWN_SECONDS:
+        if DEBUG:
+            print(f"\n⏳ Cooldown active — skipping trigger. Next allowed in {int(COOLDOWN_SECONDS - (now - last_trigger_time))}s")
+        return
+
+    print("\n✅ Conditions met: triggering automation...")
+    last_trigger_time = now
+    subprocess.run(["notify", "-s", "http://192.168.0.123:8080/my-command"], check=False)
 
 def on_connect(client, userdata, flags, reasonCode, properties):
     if reasonCode == mqtt.MQTT_ERR_SUCCESS:
@@ -43,6 +55,15 @@ def on_connect(client, userdata, flags, reasonCode, properties):
             client.subscribe(topic, qos)
     else:
         print(f"MQTT connection failed with reason code {reasonCode}")
+
+def conditions_met():
+    if TRIGGER_MODE == "above_threshold":
+        return soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD
+    elif TRIGGER_MODE == "below_threshold":
+        return soc <= SOC_THRESHOLD and pv_power <= PV_POWER_THRESHOLD
+    else:
+        print(f"⚠️ Unknown trigger_mode: {TRIGGER_MODE}, defaulting to above_threshold")
+        return soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD
 
 def on_message(client, userdata, msg):
     global soc, pv_power
@@ -64,9 +85,9 @@ def on_message(client, userdata, msg):
         pv_power = payload
 
     if DEBUG:
-        print(f"[DEBUG] SoC = {soc:.1f}, PV = {pv_power:.1f}, thresholds = SoC>{SOC_THRESHOLD}, PV>{PV_POWER_THRESHOLD}")
+        print(f"[DEBUG] SoC = {soc:.1f}, PV = {pv_power:.1f}, mode = {TRIGGER_MODE}")
 
-    if soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD:
+    if conditions_met():
         run_automation()
 
 def mqtt_heartbeat(client):
