@@ -46,6 +46,9 @@ SOC_THRESHOLD      = config["thresholds"]["soc"]
 PV_POWER_THRESHOLD = config["thresholds"]["pv_power"]
 COOLDOWN_SECONDS   = config["thresholds"]["cooldown"]
 TRIGGER_MODE       = config["thresholds"].get("trigger_mode", "above_threshold")
+current_temp = None
+last_temp_check = 0
+TEMP_REFRESH_INTERVAL = 600  # 10 minutes
 
 # Runtime state
 soc = None
@@ -61,13 +64,13 @@ def run_automation():
             print(f"\n⏳ Cooldown active — skipping trigger. Next allowed in {int(COOLDOWN_SECONDS - (now - last_trigger_time))}s")
         return
 
-    print("\n✅ Conditions met: triggering automation...")
+    print("\nConditions met: triggering automation...")
     last_trigger_time = now
 
     if TRIGGER_COMMAND:
         subprocess.run(TRIGGER_COMMAND, shell=True, check=False)
     else:
-        print("⚠️ No trigger_command defined in config file.")
+        print("No trigger_command defined in config file.")
 
 # Initial Mosquitto connection
 def on_connect(client, userdata, flags, reasonCode, properties):
@@ -78,29 +81,59 @@ def on_connect(client, userdata, flags, reasonCode, properties):
     else:
         print(f"MQTT connection failed with reason code {reasonCode}")
 
+# Get temperature
+# Will make this pull from Tempest and other sources as fallback.
+def get_outdoor_temperature(zip_code):
+    try:
+        # Open-Meteo is free and does not require an API key
+        # Uses lat/lon, so we use Zipcodebase to convert
+        geo = requests.get(f"https://geocoding-api.open-meteo.com/v1/search?postalcode={zip_code}&country=US").json()
+        coords = geo["results"][0]
+        lat, lon = coords["latitude"], coords["longitude"]
+
+        weather = requests.get(
+            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m"
+        ).json()
+
+        return weather["current"]["temperature_2m"]
+    except Exception as e:
+        print(f"Failed to fetch temperature: {e}")
+        return None
+
+def update_temperature():
+    global current_temp, last_temp_check
+    while True:
+        try:
+            resp = requests.get(f"https://wttr.in/{ZIP_CODE}?format=%t")
+            if resp.status_code == 200:
+                raw = resp.text.strip().replace("°F", "").replace("+", "")
+                current_temp = float(raw)
+                last_temp_check = time.time()
+                if DEBUG:
+                    print(f"[DEBUG] Fetched current temp: {current_temp}°F")
+        except Exception as e:
+            print(f"[WARN] Could not update temperature: {e}")
+        time.sleep(TEMP_REFRESH_INTERVAL)
+
 # The actual automation logic
 def conditions_met():
-    if soc is None or pv_power is None:
+    if soc is None or pv_power is None or current_temp is None:
         if DEBUG:
-            print("[DEBUG] Waiting for initial data: soc or pv_power not yet set.")
+            print("[DEBUG] Waiting for initial data: soc/pv_power/temp not ready.")
         return False
 
-    temp = get_outdoor_temperature(ZIP_CODE)
-    if temp is None:
+    if TEMP_ABOVE is not None and current_temp <= TEMP_ABOVE:
+        if DEBUG:
+            print(f"[DEBUG] Temp {current_temp}°F not above threshold {TEMP_ABOVE}")
         return False
 
-    if TEMP_ABOVE is not None and temp <= TEMP_ABOVE:
+    if TEMP_BELOW is not None and current_temp >= TEMP_BELOW:
         if DEBUG:
-            print(f"[DEBUG] Skipping: temperature {temp}°F not above {TEMP_ABOVE}")
-        return False
-
-    if TEMP_BELOW is not None and temp >= TEMP_BELOW:
-        if DEBUG:
-            print(f"[DEBUG] Skipping: temperature {temp}°F not below {TEMP_BELOW}")
+            print(f"[DEBUG] Temp {current_temp}°F not below threshold {TEMP_BELOW}")
         return False
 
     if DEBUG:
-        print(f"[DEBUG] Temp = {temp}°F passed")
+        print(f"[DEBUG] Temp = {current_temp}°F passed")
 
     if TRIGGER_MODE == "above_threshold":
         return soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD
@@ -156,6 +189,9 @@ client.username_pw_set(MQTT_USER, MQTT_PASS)
 client.on_connect = on_connect
 client.on_message = on_message
 client.connect(MQTT_HOST, MQTT_PORT, 60)
+
+# Start temperature thread
+threading.Thread(target=update_temperature, daemon=True).start()
 
 # Start heartbeat thread after client is defined
 threading.Thread(target=mqtt_heartbeat, args=(client,), daemon=True).start()
