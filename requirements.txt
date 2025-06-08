@@ -1,4 +1,4 @@
-requests
 paho-mqtt
 python-dotenv
 pyyaml
+requests
