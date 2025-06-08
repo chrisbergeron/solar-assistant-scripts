@@ -35,8 +35,11 @@ MQTT_PASS            = config["mqtt"].get("pass") or os.getenv("MQTT_PASS")
 MQTT_TOPICS          = config["mqtt"]["topics"]
 MQTT_HEARTBEAT_TOPIC = config["mqtt"].get("heartbeat_topic", "solar_assistant/monitor/heartbeat")
 TRIGGER_COMMAND      = config.get("trigger_command")
-
-DEBUG = os.getenv("DEBUG", "false").lower() in ("1", "true", "yes")
+ZIP_CODE             = config.get("zip_code", "00000")
+TEMP_THRESHOLDS      = config.get("temperature", {})
+TEMP_ABOVE           = TEMP_THRESHOLDS.get("above")
+TEMP_BELOW           = TEMP_THRESHOLDS.get("below")
+DEBUG                = os.getenv("DEBUG", "false").lower() in ("1", "true", "yes")
 
 # Trigger thresholds
 SOC_THRESHOLD      = config["thresholds"]["soc"]
@@ -81,6 +84,23 @@ def conditions_met():
         if DEBUG:
             print("[DEBUG] Waiting for initial data: soc or pv_power not yet set.")
         return False
+
+    temp = get_outdoor_temperature(ZIP_CODE)
+    if temp is None:
+        return False
+
+    if TEMP_ABOVE is not None and temp <= TEMP_ABOVE:
+        if DEBUG:
+            print(f"[DEBUG] Skipping: temperature {temp}°F not above {TEMP_ABOVE}")
+        return False
+
+    if TEMP_BELOW is not None and temp >= TEMP_BELOW:
+        if DEBUG:
+            print(f"[DEBUG] Skipping: temperature {temp}°F not below {TEMP_BELOW}")
+        return False
+
+    if DEBUG:
+        print(f"[DEBUG] Temp = {temp}°F passed")
 
     if TRIGGER_MODE == "above_threshold":
         return soc >= SOC_THRESHOLD and pv_power >= PV_POWER_THRESHOLD
