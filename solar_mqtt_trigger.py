@@ -74,15 +74,41 @@ def run_automation():
 
 # Initial Mosquitto connection
 def on_connect(client, userdata, flags, reasonCode, properties):
-    if reasonCode == mqtt.MQTT_ERR_SUCCESS:
+    # Callback API v2: reasonCode is a ReasonCode object, not an int.
+    if not reasonCode.is_failure:
         print("Connected to MQTT")
         for topic, qos in MQTT_TOPICS:
             client.subscribe(topic, qos)
     else:
         print(f"MQTT connection failed with reason code {reasonCode}")
 
+def on_disconnect(client, userdata, flags, reasonCode, properties):
+    # One line, no traceback — paho's loop re-connects on its own and this
+    # used to be a stack-trace-per-drop log bomb (CB-5).
+    print(f"MQTT disconnected ({reasonCode}); auto-reconnecting")
+
 # Get temperature
 # Will make this pull from Tempest and other sources as fallback.
+# Geocoding result is cached after the first success: the coordinates for a
+# ZIP never change, and re-querying every cycle is what produced the
+# recurring "Open-Meteo failed: 'results'" warning spam (CB-5).
+_geo_coords = None
+
+def geocode_zip():
+    global _geo_coords
+    if _geo_coords is not None:
+        return _geo_coords
+    geo = requests.get(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        params={"name": ZIP_CODE, "count": 1, "countryCode": "US"},
+        timeout=10,
+    ).json()
+    results = geo.get("results") or []
+    if not results:
+        raise ValueError(f"no geocoding results for ZIP {ZIP_CODE}")
+    _geo_coords = (results[0]["latitude"], results[0]["longitude"])
+    return _geo_coords
+
 def update_temperature():
     global current_temp, last_temp_check
     while True:
@@ -90,12 +116,7 @@ def update_temperature():
 
         # 1️⃣ Primary: Open-Meteo (Celsius → Fahrenheit)
         try:
-            geo = requests.get(
-                f"https://geocoding-api.open-meteo.com/v1/search?postalcode={ZIP_CODE}&country=US",
-                timeout=10
-            ).json()
-            coords = geo["results"][0]
-            lat, lon = coords["latitude"], coords["longitude"]
+            lat, lon = geocode_zip()
 
             weather = requests.get(
                 f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m",
@@ -194,12 +215,20 @@ def mqtt_heartbeat(client):
             print(f"\rHeartbeat sent at {now}", end="", flush=True)
         time.sleep(60)
 
-# Create client *before* starting heartbeat thread
-client = mqtt.Client(protocol=mqtt.MQTTv5)
+# Create client *before* starting heartbeat thread.
+# CallbackAPIVersion.VERSION2 silences the paho 2.x deprecation warning that
+# landed in the error log on every launchd respawn (CB-5).
+client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv5)
 client.username_pw_set(MQTT_USER, MQTT_PASS)
 client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
-client.connect(MQTT_HOST, MQTT_PORT, 60)
+
+# connect_async + retry_first_connection: a down/unreachable broker at start
+# used to raise, crash the process, and have launchd respawn it in a loop —
+# a traceback every ~10s grew the error log to 3 GB (CB-5). Now the client
+# retries with paho's own backoff instead of dying.
+client.connect_async(MQTT_HOST, MQTT_PORT, 60)
 
 # Start temperature thread
 threading.Thread(target=update_temperature, daemon=True).start()
@@ -208,4 +237,4 @@ threading.Thread(target=update_temperature, daemon=True).start()
 threading.Thread(target=mqtt_heartbeat, args=(client,), daemon=True).start()
 
 # Start MQTT event loop
-client.loop_forever()
+client.loop_forever(retry_first_connection=True)

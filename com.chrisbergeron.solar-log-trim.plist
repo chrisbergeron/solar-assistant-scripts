@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily guard against solar_mqtt_trigger log growth (CB-5: the .err file
+     reached 3 GB). Truncates either log past 50 MB, keeping the tail so the
+     most recent errors survive. User-level: /etc/newsyslog.d needs root.
+     Install: cp to ~/Library/LaunchAgents/ && launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.chrisbergeron.solar-log-trim.plist -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.chrisbergeron.solar-log-trim</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>-c</string>
+        <string>for f in "$HOME"/Library/Logs/solar_mqtt_trigger.{err,out}; do [ -f "$f" ] || continue; if [ "$(stat -f %z "$f")" -gt 52428800 ]; then tail -c 1048576 "$f" > "$f.tmp" &amp;&amp; cat "$f.tmp" > "$f" &amp;&amp; rm -f "$f.tmp"; fi; done</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>4</integer>
+        <key>Minute</key>
+        <integer>11</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
